@@ -75,7 +75,8 @@ end
 - **Canonical form.** Every value satisfies `denominator > 0` and
   `gcd(|numerator|, denominator) = 1`. `0` is represented as `0/1`.
 - **`toReal` is an approximation.** Rationals are exact, but `real` is not, so
-  `toReal` returns the nearest floating-point value, not an exact result.
+  `toReal` returns the nearest floating-point value (ties to even, infinite
+  beyond the range of `real`), not an exact result.
 - **Error handling.** Constructing a fraction with a zero denominator, dividing
   by a zero rational, or taking the reciprocal of zero raises `General.Div`.
   `fromString` returns `NONE` for malformed input (including a zero denominator).
