@@ -40,7 +40,9 @@ sig
   (* Integer power. The exponent is an ordinary `int`: a negative exponent
    * yields the reciprocal raised to the magnitude (e.g. pow (2/3, ~2) = 9/4).
    * pow (x, 0) = one for every x, including zero; pow (zero, e) for e < 0
-   * raises General.Div (it reduces to inv zero). *)
+   * raises General.Div (it reduces to inv zero). For any base other than 0, 1
+   * and -1 the most negative `int` raises Overflow (it cannot be negated, and
+   * the result would not fit in memory). *)
   val pow : t * int -> t
 
   (* Rounding to an integer, each returning the chosen IntInf. Conventions:
@@ -69,6 +71,8 @@ sig
   val compare : t * t -> order
   val equal   : t * t -> bool
 
+  (* The nearest `real`, ties to even: correctly rounded once, whatever the size
+   * of the numerator and denominator. Infinite beyond the range of `real`. *)
   val toReal   : t -> real
   val toString : t -> string                        (* "3/4", or "5" when integral *)
 end

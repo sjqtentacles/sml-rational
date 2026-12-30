@@ -76,6 +76,13 @@ struct
    * negative exponent takes the reciprocal of the positive power. *)
   fun pow ((n, d) : t, e : int) : t =
       if e = 0 then one
+      (* 1, -1 and 0 first: for them every exponent has a small result, even
+         the most negative `int`, which has no negation *)
+      else if d = oneI andalso n = oneI then one
+      else if d = oneI andalso n = IntInf.~ oneI then
+        if Int.mod (e, 2) = 0 then one else (n, d)
+      else if n = zeroI then
+        if e < 0 then raise General.Div else zero
       else if e < 0 then inv (pow ((n, d), Int.~ e))
       else (IntInf.pow (n, e), IntInf.pow (d, e))
 
@@ -144,7 +151,52 @@ struct
       if v < zeroI then "-" ^ IntInf.toString (IntInf.~ v)
       else IntInf.toString v
 
-  fun toReal (n, d) = Real.fromLargeInt n / Real.fromLargeInt d
+  (* r * 2^e by exact power-of-two steps. *)
+  fun scale2 (r : real, e : int) : real =
+      if e >= 32 then scale2 (Real.* (r, 4294967296.0), Int.- (e, 32))
+      else if e >= 1 then scale2 (Real.* (r, 2.0), Int.- (e, 1))
+      else if e <= ~32 then scale2 (r / 4294967296.0, Int.+ (e, 32))
+      else if e <= ~1 then scale2 (r / 2.0, Int.+ (e, 1))
+      else r
+
+  (* Nearest double to n/d for n, d > 0, ties to even. Converting n and d first
+   * would round (or overflow) twice, so the rounding is done on integers:
+   * scale to a quotient q of at least 55 bits, fold a nonzero remainder into
+   * its lowest bit, and round q once at the last bit the double can hold, which
+   * is 2^-1074 or higher. The scaling back is then exact. *)
+  fun posToReal (n : IntInf.int, d : IntInf.int) : real =
+      let
+        val k = Int.- (55, Int.- (IntInf.log2 n, IntInf.log2 d))
+        val (n, d) = if k >= 0 then (IntInf.<< (n, Word.fromInt k), d)
+                     else (n, IntInf.<< (d, Word.fromInt (Int.~ k)))
+        val (q, r) = IntInf.quotRem (n, d)
+        val q = if r = zeroI then q else IntInf.orb (q, oneI)
+        (* exponent of the result's last bit, and the bits of q below it *)
+        val last = Int.max (Int.- (Int.- (IntInf.log2 q, 52), k), ~1074)
+        val drop = Int.+ (last, k)
+      in
+        if last > 971 then Real.posInf
+        else if drop > 64 then 0.0            (* below half of 2^-1074 *)
+        else
+          let
+            val unit = IntInf.<< (oneI, Word.fromInt drop)
+            val (m, low) = IntInf.quotRem (q, unit)
+            val m = case IntInf.compare (IntInf.* (2, low), unit) of
+                        LESS    => m
+                      | GREATER => IntInf.+ (m, oneI)
+                      | EQUAL   => IntInf.+ (m, IntInf.andb (m, oneI))
+          in
+            scale2 (Real.fromLargeInt m, last)
+          end
+      end
+
+  val twoPow53 : IntInf.int = 9007199254740992
+
+  fun toReal (n, d) =
+      if IntInf.abs n <= twoPow53 andalso d <= twoPow53
+      then Real.fromLargeInt n / Real.fromLargeInt d   (* both exact *)
+      else if n < zeroI then Real.~ (posToReal (IntInf.~ n, d))
+      else posToReal (n, d)
 
   fun toString (n, d) =
       if d = oneI then intInfToString n

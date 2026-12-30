@@ -67,6 +67,37 @@ fun run () =
     val () = check "toReal 1/2 = 0.5" (Real.== (R.toReal half, 0.5))
     val () = check "toReal -3/4 = -0.75" (Real.== (R.toReal (R.fromFrac (i 3, i ~4)), ~0.75))
 
+    (* toReal rounds once, also when numerator or denominator is not a double *)
+    val pw = IntInf.pow
+    fun realIs name (n, d, expected) =
+      (check ("toReal " ^ name) (Real.== (R.toReal (R.fromFrac (n, d)), expected));
+       check ("toReal -(" ^ name ^ ")")
+             (Real.== (R.toReal (R.fromFrac (IntInf.~ n, d)), Real.~ expected)))
+    (* 2^e, exactly *)
+    fun two 0 = 1.0
+      | two e = if e > 0 then 2.0 * two (e - 1) else two (e + 1) / 2.0
+    val p53 = pw (i 2, 53)
+    val () = realIs "(10^400+1)/10^399 = 10" (pw (i 10, 400) + i 1, pw (i 10, 399), 10.0)
+    val () = realIs "(2^53+1)/7" (p53 + i 1, i 7, 1286742750677284.75)
+    val () = realIs "2^53+1 ties to even 2^53" (p53 + i 1, i 1, two 53)
+    val () = realIs "2^53+3 ties to even 2^53+4" (p53 + i 3, i 1, two 53 + 4.0)
+    val () = realIs "2^53+1+1/2^200 rounds up"
+                    ((p53 + i 1) * pw (i 2, 200) + i 1, pw (i 2, 200), two 53 + 2.0)
+    val () = realIs "1/10^310 is subnormal"
+                    (i 1, pw (i 10, 310), 20240225330731.0 * two ~1074)
+    val () = realIs "2^-1074 is the smallest" (i 1, pw (i 2, 1074), two ~1074)
+    val () = realIs "2^-1075 ties to 0" (i 1, pw (i 2, 1075), 0.0)
+    val () = realIs "3*2^-1076 rounds up" (i 3, pw (i 2, 1076), two ~1074)
+    val () = realIs "3*2^-1075 ties to 2*2^-1074" (i 3, pw (i 2, 1075), two ~1073)
+    val () = realIs "10^-5000 is 0" (i 1, pw (i 10, 5000), 0.0)
+    val () = realIs "(2^53-1)*2^971 is maxFinite"
+                    ((p53 - i 1) * pw (i 2, 971), i 1, (two 53 - 1.0) * two 971)
+    val () = realIs "just under the overflow tie"
+                    ((i 2 * p53 - i 1) * pw (i 2, 970) - i 1, i 1, (two 53 - 1.0) * two 971)
+    val () = realIs "the overflow tie is infinite"
+                    ((i 2 * p53 - i 1) * pw (i 2, 970), i 1, Real.posInf)
+    val () = realIs "10^5000 is infinite" (pw (i 10, 5000), i 1, Real.posInf)
+
     (* fromString *)
     val () = check "fromString \"3/4\"" (R.toString (valOf (R.fromString "3/4")) = "3/4")
     val () = check "fromString \"5\"" (R.toString (valOf (R.fromString "5")) = "5")
@@ -133,6 +164,17 @@ fun run () =
     val () = check "pow (-2/3, 3) = -8/27" (R.toString (R.pow (R.fromFrac (i ~2, i 3), 3)) = "-8/27")
     val () = check "pow (-2/3, 2) = 4/9" (R.toString (R.pow (R.fromFrac (i ~2, i 3), 2)) = "4/9")
     val () = check "pow (zero, -1) raises Div" (raisesDiv (fn () => R.pow (R.zero, ~1)))
+
+    (* exponents with no negation; Int.minInt is NONE for unbounded int *)
+    val lowest = case Int.minInt of SOME m => m | NONE => ~1073741824
+    val () = check "pow (1, minInt) = 1" (R.equal (R.pow (R.one, lowest), R.one))
+    val () = check "pow (-1, minInt) = 1" (R.equal (R.pow (R.fromInt ~1, lowest), R.one))
+    val () = check "pow (-1, minInt + 1) = -1"
+                   (R.equal (R.pow (R.fromInt ~1, lowest + 1), R.fromInt ~1))
+    val () = check "pow (-1, 3) = -1" (R.equal (R.pow (R.fromInt ~1, 3), R.fromInt ~1))
+    val () = check "pow (zero, minInt) raises Div"
+                   (raisesDiv (fn () => R.pow (R.zero, lowest)))
+    val () = check "pow (zero, 3) = 0" (R.equal (R.pow (R.zero, 3), R.zero))
 
     (* Rounding to integers *)
     val sevenHalves = R.fromFrac (i 7, i 2)
